@@ -177,6 +177,31 @@ window.addEventListener('load', async () => {
     }
   } catch (e) { console.error('GpuSupported:', e); }
 
+  try {
+    if (await window.go.main.App.WindowsVPNSupported()) {
+      document.getElementById('full-vpn-row').style.display = '';
+      const mode = document.getElementById('full-vpn');
+      mode.checked = localStorage.getItem('windtt-full-vpn') === 'true';
+      mode.addEventListener('change', async () => {
+        const requested = mode.checked;
+        mode.disabled = true;
+        try {
+          if (state.tunnelRunning) {
+            const error = await window.go.main.App.SetWindowsVPNMode(requested);
+            if (error) throw new Error(error);
+          }
+          localStorage.setItem('windtt-full-vpn', String(requested));
+        } catch (error) {
+          mode.checked = !requested;
+          showToast(String(error), 'error');
+          log(String(error), 'error');
+        } finally {
+          mode.disabled = false;
+        }
+      });
+    }
+  } catch (e) { console.error('WindowsVPNSupported:', e); }
+
   // Загружаем конфиг и заполняем поля
   try {
     const cfg = await window.go.main.App.GetConfig();
@@ -394,6 +419,7 @@ function collectProfile() {
     listen:       getVal('listen') || DEFAULTS.listen,
     captcha_mode: setSel('captcha-mode', DEFAULTS.captcha),
     obfs_mode:    setSel('obfs-mode', DEFAULTS.obfs),
+    transport:    setSel('tunnel-transport', 'auto') || 'auto',
   };
 }
 
@@ -413,6 +439,7 @@ function applyProfile(p) {
   };
   setOpt('captcha-mode', p.captcha_mode);
   setOpt('obfs-mode', p.obfs_mode);
+  setOpt('tunnel-transport', p.transport || 'auto');
 }
 
 // Сбрасывает поля подключения к пустым значениям.
@@ -421,6 +448,7 @@ function clearForm() {
   const direct = (id) => { const el = document.getElementById(id); if (el) el.value = ''; };
   direct('srv'); direct('sec'); direct('n-workers'); direct('listen');
   direct('captcha-mode'); direct('obfs-mode');
+  document.getElementById('tunnel-transport').value = 'auto';
 }
 
 // Снимок текущей формы в виде «профиля» (без имени) для dirty-проверки.
@@ -433,7 +461,8 @@ function formSnapshot() {
 function profilesEqual(a, b) {
   if (!a || !b) return false;
   return ['vk','srv','sec','n','listen','captcha_mode','obfs_mode']
-    .every(k => (a[k] || '') === (b[k] || ''));
+    .every(k => (a[k] || '') === (b[k] || '')) &&
+    (a.transport || 'auto') === (b.transport || 'auto');
 }
 
 // Есть ли несохранённые изменения относительно загруженного профиля?
@@ -743,7 +772,11 @@ async function connect() {
     const deviceID = cfg.device_id || '';
 
     log('Подключение → ' + srv, 'info');
-    const err = await window.go.main.App.TunnelStart(hash, srv, sec, n, lst, cm, deviceID, om);
+    const fullVPN = document.getElementById('full-vpn').checked;
+    if (fullVPN && document.getElementById('px-sysproxy').checked) {
+      await window.go.main.App.SystemProxyDisable();
+    }
+    const err = await window.go.main.App.TunnelStart(hash, srv, sec, n, lst, cm, deviceID, om, getVal('tunnel-transport') || 'auto', fullVPN);
     if (err) {
       log('Ошибка: ' + err, 'error');
       showToast('Не удалось подключиться: ' + err);
@@ -1106,7 +1139,7 @@ let routingDraft = [];
 // types: geosite/geoip (из ruleset:...), domain, domain-suffix, keyword, regex, cidr, ip.
 function splitRule(rule) {
   const s = rule || '';
-  const m = /^(ruleset:|domain-suffix:|domain:|keyword:|regex:|cidr:|ip:)/i.exec(s);
+  const m = /^(ruleset:|domain-suffix:|domain:|keyword:|regex:|cidr:|ip:|process:)/i.exec(s);
   if (!m) return {type: s, value: ''};
   const prefix = m[1].toLowerCase();
   if (prefix === 'ruleset:') {
@@ -1214,7 +1247,7 @@ function addRoutingRule() {
   let rule = (inp.value || '').trim();
   if (!rule) { showToast('Введите правило!'); return; }
   // Нормализуем правило: если нет известного префикса, добавляем "ruleset:"
-  if (!/^(ruleset:|domain-suffix:|domain:|keyword:|regex:|cidr:|ip:)/i.test(rule)) {
+  if (!/^(ruleset:|domain-suffix:|domain:|keyword:|regex:|cidr:|ip:|process:)/i.test(rule)) {
     rule = 'ruleset:' + rule;
   }
   routingDraft.push({ rule, policy: 'proxy', enable: true });
@@ -1268,6 +1301,7 @@ const INLINE_RULE_EXAMPLES = [
   'keyword:example',
   'regex:\\.example\\.com$',
   'cidr:10.0.0.0/8',
+  'process:example.exe',
   'ip:1.2.3.4',
 ];
 

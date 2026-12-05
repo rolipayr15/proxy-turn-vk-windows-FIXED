@@ -139,7 +139,8 @@ func main() {
 		scanner := bufio.NewScanner(os.Stdin)
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
-			if !strings.Contains(line, "error:tunnel stopped") {
+			if !strings.HasPrefix(line, "TURN_CREDS|") && !strings.HasPrefix(line, "CAPTCHA_RESULT|") &&
+				!strings.Contains(line, "error:tunnel stopped") {
 				log.Printf("[STDIN] %s", line)
 			}
 			switch {

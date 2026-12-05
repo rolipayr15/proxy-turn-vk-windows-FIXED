@@ -113,3 +113,17 @@ index 0000000..17fdd36
 +	return nil, fmt.Errorf("tun-fd-sock: not supported on windows")
 +}
 \ No newline at end of file
+diff --git a/go_client/main.go b/go_client/main.go
+index 98dea6d..a570f25 100644
+--- a/go_client/main.go
++++ b/go_client/main.go
+@@ -139,7 +139,8 @@ func main() {
+ 		scanner := bufio.NewScanner(os.Stdin)
+ 		for scanner.Scan() {
+ 			line := strings.TrimSpace(scanner.Text())
+-			if !strings.Contains(line, "error:tunnel stopped") {
++			if !strings.HasPrefix(line, "TURN_CREDS|") && !strings.HasPrefix(line, "CAPTCHA_RESULT|") &&
++				!strings.Contains(line, "error:tunnel stopped") {
+ 				log.Printf("[STDIN] %s", line)
+ 			}
+ 			switch {

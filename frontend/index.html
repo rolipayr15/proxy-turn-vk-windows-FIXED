@@ -82,6 +82,10 @@
         </div>
       </div>
       <div class="header-right">
+        <label id="full-vpn-row" class="sysproxy-pill" style="display:none">
+          <input id="full-vpn" type="checkbox">
+          <span class="sysproxy-label">Системный VPN</span>
+        </label>
         <label id="sysproxy-row" class="sysproxy-pill" title="Перенаправить системный трафик (HTTP/HTTPS) через туннель по правилам маршрутизации">
           <input id="px-sysproxy" type="checkbox" onchange="onSysProxyToggle()">
           <span class="sysproxy-label">Системный прокси</span>
@@ -181,11 +185,20 @@
               <input id="listen" type="text" class="inp inp-md" value="127.0.0.1:9000">
             </div>
             <div class="field-row">
-              <label>Режим капчи</label>
+              <label>Вход в VK</label>
               <select id="captcha-mode" class="sel">
-                <option value="auto">auto</option>
+                <option value="auto">Анонимно (auto)</option>
+                <option value="account">Аккаунт VK (Windows)</option>
                 <option value="rjs">rjs</option>
                 <option value="wv">wv</option>
+              </select>
+            </div>
+            <div class="field-row">
+              <label for="tunnel-transport">Транспорт</label>
+              <select id="tunnel-transport" class="sel">
+                <option value="auto">Авто по порту</option>
+                <option value="dtls">WireGuard через DTLS</option>
+                <option value="direct">WireGuard Direct (без DTLS)</option>
               </select>
             </div>
             <div class="field-row">

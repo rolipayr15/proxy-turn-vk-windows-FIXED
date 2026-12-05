@@ -73,3 +73,5 @@
 - (none yet)
 
 ## Archive (dead decisions — kept greppable, never loaded into working context)
+
+- Use a separate sing-box/Wintun helper for Windows system routing so the existing Go WireGuard netstack remains available for proxy mode. The helper owns adapter lifetime and receives its configuration over a private pipe.

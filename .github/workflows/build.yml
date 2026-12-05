@@ -3,12 +3,17 @@ name: Build WinDTT (Wails)
 on:
   push:
     branches: [main]
+    tags: ['v*-preview.*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
   check-version:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     outputs:
       changed: ${{ steps.cmp.outputs.changed }}
@@ -30,7 +35,7 @@ jobs:
           NEW=$(get_ver HEAD)
           OLD=$(get_ver HEAD~1)
           echo "version=$NEW" >> $GITHUB_OUTPUT
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [[ "$GITHUB_EVENT_NAME" != push || "$GITHUB_REF_TYPE" == tag ]]; then
             echo "changed=true" >> $GITHUB_OUTPUT
             echo "Manual run — forcing build (version: $NEW)"
           elif [ "$NEW" != "$OLD" ] && [ -n "$NEW" ]; then
@@ -45,6 +50,8 @@ jobs:
     needs: check-version
     if: needs.check-version.outputs.changed == 'true'
     runs-on: windows-2025
+    permissions:
+      contents: read
 
     steps:
       - name: Checkout
@@ -162,6 +169,25 @@ jobs:
           go mod tidy
           go build -ldflags="-s -w" -o ../wdtt-client.exe .
 
+      - name: Test tunnel engine
+        working-directory: go_client
+        run: go test ./...
+
+      - name: Build Windows VPN engine
+        working-directory: systemvpn
+        env:
+          CGO_ENABLED: "0"
+          GOARCH: amd64
+        run: |
+          New-Item -ItemType Directory -Force -Path ../build/bin | Out-Null
+          go build -mod=readonly -tags with_gvisor -trimpath -ldflags="-s -w" -o ../build/bin/WinDTT-VPN.exe .
+
+      - name: Test WinDTT and VPN configuration
+        shell: pwsh
+        run: |
+          $env:WDTT_VPN_TEST_HELPER = (Resolve-Path build/bin/WinDTT-VPN.exe).Path
+          go test ./...
+
       - name: Set app version in wails.json
         shell: bash
         run: |
@@ -202,17 +228,22 @@ jobs:
             exit 1
           }
 
-      # Один файл — wdtt-client.exe вшит внутрь через go:embed
+      - name: Package Windows VPN
+        shell: pwsh
+        run: |
+          $version = "${{ needs.check-version.outputs.version }}"
+          Compress-Archive -Path "build/bin/WinDTT-v$version.exe", "build/bin/WinDTT-VPN.exe", "LICENSE" -DestinationPath "build/bin/WinDTT-v$version-windows-x64.zip"
+
       - name: Upload
         uses: actions/upload-artifact@v5
         with:
           name: WinDTT-v${{ needs.check-version.outputs.version }}-windows
-          path: build/bin/WinDTT-v${{ needs.check-version.outputs.version }}.exe
+          path: build/bin/WinDTT-v${{ needs.check-version.outputs.version }}-windows-x64.zip
           retention-days: 7
 
   build-macos:
     needs: check-version
-    if: needs.check-version.outputs.changed == 'true'
+    if: needs.check-version.outputs.changed == 'true' && github.event_name != 'pull_request' && github.ref_type != 'tag'
     runs-on: macos-15
 
     steps:
@@ -334,3 +365,28 @@ jobs:
           name: WinDTT-v${{ needs.check-version.outputs.version }}-macos
           path: build/bin/WinDTT-v${{ needs.check-version.outputs.version }}-macos.zip
           retention-days: 7
+
+  release-windows:
+    needs: [check-version, build]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified Windows package
+        uses: actions/download-artifact@v5
+        with:
+          name: WinDTT-v${{ needs.check-version.outputs.version }}-windows
+          path: release
+      - name: Publish preliminary release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.check-version.outputs.version }}
+        run: |
+          [[ "$GITHUB_REF_NAME" == "v$VERSION-preview."* ]]
+          cd release
+          sha256sum "WinDTT-v$VERSION-windows-x64.zip" > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" "WinDTT-v$VERSION-windows-x64.zip" SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "WinDTT $GITHUB_REF_NAME (Windows x64)" \
+            --notes 'Распакуйте оба EXE из ZIP в одну папку. Для режима «Системный VPN» запустите WinDTT от имени администратора, включите этот режим и подключитесь. Правила «напрямую» и «блокировать» задаются на вкладке «Маршрутизация». Windows CI проверил сборку и автоматические тесты. Подключение к реальному VPS и полный маршрут Windows требуют проверки на пользовательской машине.'

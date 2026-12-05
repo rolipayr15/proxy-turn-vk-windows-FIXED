@@ -7,6 +7,7 @@ import (
 	"syscall"
 	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 )
 
@@ -238,3 +239,5 @@ func processNameByPID(pid uint32) string {
 	}
 	return filepath.Base(syscall.UTF16ToString(buf[:size]))
 }
+
+func vpnHasAdministrator() bool { return windows.GetCurrentProcessToken().IsElevated() }

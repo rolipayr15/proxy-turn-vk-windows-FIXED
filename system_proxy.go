@@ -97,8 +97,17 @@ func (a *App) SystemProxySupported() bool {
 // и направляет WinINET на него.
 // Возвращает пустую строку при успехе, иначе — текст ошибки для UI.
 func (a *App) SystemProxyEnable() string {
+	a.tunnelMu.Lock()
+	fullVPN := a.tunnelRunning && a.lastTunnelParams != nil && a.lastTunnelParams.fullVPN
+	a.tunnelMu.Unlock()
+	if fullVPN {
+		return "Системный VPN уже выбран для этого подключения."
+	}
 	if a.sysProxyOn.Load() {
 		return "" // уже включён
+	}
+	if !WGTunnelActive() {
+		return "Сначала дождитесь подключения WireGuard, затем включите системный прокси."
 	}
 
 	// Поднимаем отдельный листенер без auth на рандомном порту.

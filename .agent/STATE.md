@@ -1,14 +1,11 @@
 # State — the single source of "now". Rewritten IN FULL at every session END. Cap: 40 lines.
 <!-- History belongs in journal/. Contradicts git log/journal? Trust git, note the crash there. -->
 
-Session: 25
-Focus: WinDTT — Wails GUI client for a WireGuard-over-VK-TURN tunnel (proxies, routing, VPS deploy)
-Active: none. S25: layer patch rebased for upstream v1.4.5, PR #12 merged (dev 448a90b), v0.3.3
-        bumped; macOS build fixed (macos-14 retired → macos-15, universal sidecar via lipo).
-Next: dispatch the Build workflow (workflow_dispatch forces a build without a version bump) to
-      verify the macOS leg; deploy the v1.4.5 server to the VPS and smoke-test connect/proxy.
-      Tag v0.3.3 if a release marker is wanted (build.yml only uploads artifacts).
-Blocked: none
+Session: 28
+Focus: WinDTT — Windows system VPN and routing exceptions
+Active: Windows system VPN implementation and release checks.
+Next: validate application and destination exclusions against the user's live Windows setup.
+Blocked: no access to the user's Windows machine or live profile.
 
 ## Watch-outs (≤5 — things the next session must know; prune ruthlessly)
 - DNS in the netstack: gvisor's resolver walks Config.DNS SEQUENTIALLY (5s each ×2 passes) — a dead

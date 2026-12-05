@@ -159,7 +159,7 @@ func (m *RulesetManager) UpdateRulesets() error {
 	geositePath := filepath.Join(m.cacheDir, "geosite.dat")
 	geoipPath := filepath.Join(m.cacheDir, "geoip.dat")
 
-	m.log("Маршрутизация: скачиваю geosite.dat (" + defaultGeositeURL + ") ...", "info")
+	m.log("Маршрутизация: скачиваю geosite.dat ("+defaultGeositeURL+") ...", "info")
 	if err := downloadFile(m.newClient(), defaultGeositeURL, geositePath, func(done, total int64) {
 		m.progress("geosite", pctOf(done, total))
 	}); err != nil {
@@ -169,7 +169,7 @@ func (m *RulesetManager) UpdateRulesets() error {
 	m.log("Маршрутизация: geosite.dat сохранён в "+geositePath, "info")
 	m.progress("geosite", 100)
 
-	m.log("Маршрутизация: скачиваю geoip.dat (" + defaultGeoIPURL + ") ...", "info")
+	m.log("Маршрутизация: скачиваю geoip.dat ("+defaultGeoIPURL+") ...", "info")
 	if err := downloadFile(m.newClient(), defaultGeoIPURL, geoipPath, func(done, total int64) {
 		m.progress("geoip", pctOf(done, total))
 	}); err != nil {
@@ -261,19 +261,19 @@ func (m *RulesetManager) LastUpdate() time.Time {
 func (m *RulesetManager) ListGroups() (geosite, geoip []string) {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	
+
 	geosite = make([]string, 0, len(m.geosite))
 	for name := range m.geosite {
 		geosite = append(geosite, "geosite-"+strings.ToLower(name))
 	}
 	sort.Strings(geosite)
-	
+
 	geoip = make([]string, 0, len(m.geoip))
 	for name := range m.geoip {
 		geoip = append(geoip, "geoip-"+strings.ToLower(name))
 	}
 	sort.Strings(geoip)
-	
+
 	return geosite, geoip
 }
 
@@ -523,13 +523,14 @@ func prefixContains(cidrs []netip.Prefix, ip netip.Addr) bool {
 
 // parseRule разбирает строку правила на (тип, значение).
 // Поддерживаемые форматы:
-//   ruleset:geosite-<группа>  /  ruleset:geoip-<группа>  — из скачанных .dat-файлов
-//   domain:<домен>            — точное совпадение домена
-//   domain-suffix:<домен>     — домен и все поддомены
-//   keyword:<подстрока>       — подстрока в домене
-//   regex:<регулярка>         — регулярное выражение по домену
-//   cidr:<подсеть>            — IP-подсеть (без скачивания geoip.dat)
-//   ip:<адрес>                — конкретный IP
+//
+//	ruleset:geosite-<группа>  /  ruleset:geoip-<группа>  — из скачанных .dat-файлов
+//	domain:<домен>            — точное совпадение домена
+//	domain-suffix:<домен>     — домен и все поддомены
+//	keyword:<подстрока>       — подстрока в домене
+//	regex:<регулярка>         — регулярное выражение по домену
+//	cidr:<подсеть>            — IP-подсеть (без скачивания geoip.dat)
+//	ip:<адрес>                — конкретный IP
 func parseRule(rule string) (typ, value string) {
 	rule = strings.TrimSpace(rule)
 	lower := strings.ToLower(rule)
@@ -551,6 +552,8 @@ func parseRule(rule string) (typ, value string) {
 		return "regex", rule[len("regex:"):]
 	case strings.HasPrefix(lower, "cidr:"):
 		return "cidr", rule[len("cidr:"):]
+	case strings.HasPrefix(lower, "process:"):
+		return "process", rule[len("process:"):]
 	case strings.HasPrefix(lower, "ip:"):
 		return "ip", rule[len("ip:"):]
 	}
@@ -790,6 +793,8 @@ func validateRule(rule string) bool {
 	switch typ {
 	case "geosite", "geoip":
 		return val != ""
+	case "process":
+		return strings.HasSuffix(strings.ToLower(strings.TrimSpace(val)), ".exe") && !strings.ContainsAny(val, "/\\:")
 	case "domain", "domain-suffix":
 		return normalizeDomain(val) != ""
 	case "keyword":
@@ -813,7 +818,7 @@ func normalizeRule(rule string) string {
 	r := strings.TrimSpace(rule)
 	lower := strings.ToLower(r)
 	for _, prefix := range []string{
-		"ruleset:", "domain-suffix:", "domain:", "keyword:", "regex:", "cidr:", "ip:",
+		"ruleset:", "domain-suffix:", "domain:", "keyword:", "regex:", "cidr:", "ip:", "process:",
 	} {
 		if strings.HasPrefix(lower, prefix) {
 			return r

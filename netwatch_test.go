@@ -171,3 +171,11 @@ func TestOnNetworkChangeDisabled(t *testing.T) {
 		t.Fatal("disabled net restore must not stamp cooldown")
 	}
 }
+
+func TestNetSignatureIgnoresWinDTTAdapter(t *testing.T) {
+	physical := ifc("Ethernet", true, false, "192.168.1.5")
+	vpn := ifc(windowsVPNAdapterName, true, false, "172.31.255.1")
+	if sigFor([]fakeIfc{physical}) != sigFor([]fakeIfc{physical, vpn}) {
+		t.Fatal("starting the system VPN must not trigger a network restart")
+	}
+}
